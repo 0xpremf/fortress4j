@@ -10,6 +10,7 @@
         <module>fortress4j-core</module>
         <module>fortress4j-examples</module>
         <module>fortress4j-redis</module>
+        <module>fortress4j-testkit</module>
     </modules>
 
     <properties>
