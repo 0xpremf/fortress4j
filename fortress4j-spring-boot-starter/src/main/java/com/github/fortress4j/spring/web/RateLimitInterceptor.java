@@ -49,8 +49,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             result = entry.limiter().tryAcquire(keyResolver.resolve(req, annotation));
         } catch (RuntimeException runtimeException){
             log.warn("Rate limiter '" + annotation.value() + "' failed; on-error=" + onError, runtimeException);
-            if(onError == Fortress4jProperties.OnError.ALLOW) return true;
+            if(onError == Fortress4jProperties.OnError.ALLOW) {
+                return true;
+            }
             writeRejection(res, 1L);
+            return false;
         }
 
         if(headers) writeHeaders(res,entry.limit(),result);
