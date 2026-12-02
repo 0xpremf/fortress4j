@@ -12,7 +12,7 @@
 
     <artifactId>fortress4j-spring-boot-starter</artifactId>
     <name>fortress4j-spring-boot-starter</name>
-    <description>Spring Boot auto-configuration for fortress4j rate limiters.</description>
+    <description>Spring Boot autoconfiguration for fortress4j rate limiters.</description>
 
     <properties>
         <spring-boot.version>4.1.1</spring-boot.version>
@@ -28,6 +28,10 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- FIX: Removed manual testcontainers-bom import.
+                 Spring Boot 4.1.1's BOM already manages Testcontainers 2.x.
+                 Importing 1.20.4 here caused version conflicts (1.x/2.x mix),
+                 which is why Docker detection failed and tests were skipped. -->
         </dependencies>
     </dependencyManagement>
 
@@ -48,6 +52,29 @@
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
             <version>4.0.0-M1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- FIX: testcontainers-redis 3.0.1 does not exist on Maven Central.
+             Latest available is 2.2.4. -->
+        <dependency>
+            <groupId>com.redis</groupId>
+            <artifactId>testcontainers-redis</artifactId>
+            <version>2.2.4</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- FIX: Testcontainers 2.x renamed modules with the testcontainers- prefix.
+             Use testcontainers-junit-jupiter so Spring Boot's BOM resolves the version. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
 
@@ -97,9 +124,11 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- FIX: Removed the duplicate junit-jupiter declaration (it was declared twice). -->
     </dependencies>
 </project>
