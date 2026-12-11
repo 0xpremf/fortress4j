@@ -13,6 +13,7 @@ errors.md
 *.iws
 *.iml
 *.ipr
+fortress4j-redis/redisimplemetation.md
 
 ### Eclipse ###
 .apt_generated
