@@ -56,7 +56,8 @@ public class FixedWindowRateLimiter<K> implements RateLimiter<K> {
             if (state.getRequestCount() >= config.limit()) {
                 accepted.set(false);
                 remainingRequests.set(0);
-                long waitMillis = Math.max(0, Duration.between(now, reset).toMillis());
+                long nanos = Duration.between(now, reset).toNanos();
+                long waitMillis = Math.max(1, (nanos + 999_999) / 1_000_000);
                 retryAfter.set(waitMillis);
                 return state;
             }
