@@ -1,16 +1,16 @@
 -- KEYS[1] = state key (hash: idx, cur, prev)
--- ARGV[1] = limit
--- ARGV[2] = window length, ms
--- ARGV[3] = key TTL, ms
+-- ARGV[1] = limit, ARGV[2] = window ms, ARGV[3] = key TTL ms (clamped to >= 2 windows)
 -- ARGV[4] = time override in ms, or -1 to use the Redis server clock (tests only)
 -- Returns { allowed (1/0), remaining, retryAfterMs, resetAfterMs }
+
+local function idiv(a, b) return (a - (a % b)) / b end   -- exact integer division
 
 local limit    = tonumber(ARGV[1])
 local window   = tonumber(ARGV[2])
 local ttl      = tonumber(ARGV[3])
 local override = tonumber(ARGV[4])
+if ttl < 2 * window then ttl = 2 * window end
 
--- 1. Time (server clock unless a test overrides it).
 local now
 if override ~= nil and override >= 0 then
   now = override
@@ -19,51 +19,44 @@ else
   now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 end
 
--- 2. Which window are we in? Windows are aligned to multiples of `window`.
-local idx = math.floor(now / window)
-
+-- Windows are aligned to multiples of `window`.
+local idx  = idiv(now, window)
 local data = redis.call('HMGET', KEYS[1], 'idx', 'cur', 'prev')
 local sidx, cur, prev = tonumber(data[1]), tonumber(data[2]), tonumber(data[3])
 
--- 3. Bring the stored state up to the current window.
 if sidx == nil or cur == nil or prev == nil then
-  cur, prev = 0, 0                          -- never seen: empty
+  cur, prev = 0, 0
 elseif idx > sidx then
-  if idx == sidx + 1 then prev = cur else prev = 0 end   -- gap of 2+ windows: old data is irrelevant
+  if idx == sidx + 1 then prev = cur else prev = 0 end
   cur = 0
 elseif idx < sidx then
-  idx = sidx                                -- server clock stepped back: stay in the stored window
+  idx = sidx                                -- clock stepped back: stay in the stored window
 end
 
 local elapsed = now - idx * window
 if elapsed < 0 then elapsed = 0 end
 
--- 4. Decide.
-local weightedPrev = math.floor(prev * (window - elapsed) / window)
-local allowed, retryAfter = 0, 0
+-- Everything scaled by `window`, so all values are exact integers.
+local capacity = limit * window
+local used     = prev * (window - elapsed) + cur * window
 
-if weightedPrev + cur < limit then
-  cur = cur + 1
+local allowed, retryAfter = 0, 0
+if used + window <= capacity then
   allowed = 1
+  cur  = cur + 1
+  used = used + window
+elseif cur < limit then
+  -- Only prev's weight blocks us (so prev > 0): wait until it has decayed enough.
+  local slack = (limit - cur - 1) * window
+  retryAfter = math.max(1, (window - idiv(slack, prev)) - elapsed)
 else
-  -- Default: wait for the next window boundary.
-  retryAfter = window - elapsed
-  -- If room opens up earlier (prev's weight shrinking), find the first millisecond it does.
-  local need = limit - cur
-  if need >= 1 and prev > 0 then
-    local e = math.floor(window - need * window / prev) + 1
-    if e < window then
-      retryAfter = math.max(1, e - elapsed)
-    end
-  end
+  -- Window is full: wait for the roll (cur becomes prev), then for that to decay.
+  local slack = (limit - 1) * window
+  retryAfter = (window - elapsed) + (window - idiv(slack, cur))
 end
 
--- 5. Report.
-local used = math.floor(prev * (window - elapsed) / window) + cur
-local remaining = limit - used
-if remaining < 0 then remaining = 0 end
+local remaining = idiv(math.max(0, capacity - used), window)
 
--- Time until everything counted has aged out.
 local resetAfter = 0
 if cur > 0 then
   resetAfter = (window - elapsed) + window
@@ -71,7 +64,6 @@ elseif prev > 0 then
   resetAfter = window - elapsed
 end
 
--- 6. Only allowed requests write (denied ones can't extend the key's life).
 if allowed == 1 then
   redis.call('HSET', KEYS[1], 'idx', idx, 'cur', cur, 'prev', prev)
   redis.call('PEXPIRE', KEYS[1], ttl)

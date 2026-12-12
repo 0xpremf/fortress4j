@@ -3,7 +3,7 @@ package com.github.fortress4j.config;
 import java.time.Duration;
 import java.util.Objects;
 
-public record SlidingWindowConfig(int limit, Duration windowSize) implements RateLimiterConfig {
+public record SlidingWindowConfig(long limit, Duration windowSize) implements RateLimiterConfig {
 
     public SlidingWindowConfig {
         Objects.requireNonNull(windowSize, "window must not be null");

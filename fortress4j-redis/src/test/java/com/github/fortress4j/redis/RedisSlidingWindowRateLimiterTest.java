@@ -53,7 +53,7 @@ class RedisSlidingWindowRateLimiterTest {
         connection.sync().flushall();
     }
 
-    private RedisSlidingWindowRateLimiter<String> limiter(int limit, long windowMs) {
+    private RedisSlidingWindowRateLimiter<String> limiter(long limit, long windowMs) {
         var config = new SlidingWindowConfig(limit, Duration.ofMillis(windowMs));
         return new RedisSlidingWindowRateLimiter<>(
                 config, connection, "test:", String::valueOf,
@@ -81,16 +81,22 @@ class RedisSlidingWindowRateLimiterTest {
         assertEquals(0, denied.remainingRequests());
     }
 
+
     @Test
-    void retryAfterIsBoundaryWhenCurrentWindowIsFull() {
-        var rl = limiter(1, WINDOW_MS);
-        rl.tryAcquire("a");                          // t = 0 of the window
+    void retryAfterIsExactWhenRoomOpensInsideTheWindow() {
+        var rl = limiter(10, WINDOW_MS);
+        countAllowed(rl, 10);
+        advance(WINDOW_MS + 5_000);
+        assertEquals(5, countAllowed(rl, 10));       // cur = 5, prev = 10, 5000 ms in
 
-        advance(4_000);
         RateLimitResult denied = rl.tryAcquire("a");
-
         assertFalse(denied.allowed());
-        assertEquals(6_000L, denied.retryAfter());   // milliseconds
+        assertEquals(1_000L, denied.retryAfter());   // slot opens at e = 6000 ms into the window
+
+        advance(999);
+        assertFalse(rl.tryAcquire("a").allowed());   // not a millisecond early
+        advance(1);
+        assertTrue(rl.tryAcquire("a").allowed());    // exactly on time
     }
 
     @Test
@@ -106,18 +112,20 @@ class RedisSlidingWindowRateLimiterTest {
     }
 
     @Test
-    void retryAfterIsExactWhenRoomOpensInsideTheWindow() {
+    void retryAfterCoversTheRollAndTheDecayWhenWindowIsFull() {
         var rl = limiter(10, WINDOW_MS);
-        countAllowed(rl, 10);
-        advance(WINDOW_MS + 5_000);
-        assertEquals(5, countAllowed(rl, 10));       // cur = 5, prev = 10, 5000 ms in
+        assertEquals(10, countAllowed(rl, 10));      // window full at t = 0
 
+        advance(4_000);
         RateLimitResult denied = rl.tryAcquire("a");
-        assertFalse(denied.allowed());
-        // At +1 ms: floor(10 * 4999 / 10000) = 4, and 4 + 5 < 10, so a slot opens.
-        assertEquals(1L, denied.retryAfter());       // milliseconds
-    }
 
+        assertFalse(denied.allowed());
+        // 6 000 until the roll, then prev (10) must decay to 9 000/10 000 weight: 1 000 more
+        assertEquals(7_000L, denied.retryAfter());
+
+        advance(7_000);
+        assertTrue(rl.tryAcquire("a").allowed());    // honest, and not a moment early
+    }
     @Test
     void noBoundaryBurstUnlikeFixedWindow() {
         var rl = limiter(3, WINDOW_MS);

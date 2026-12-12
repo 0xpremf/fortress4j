@@ -1,5 +1,6 @@
 package com.github.fortress4j.redis;
 
+import com.github.fortress4j.config.FixedWindowConfig;
 import com.github.fortress4j.models.RateLimitResult;
 import com.github.fortress4j.models.RateLimiter;
 import com.github.fortress4j.config.SlidingWindowConfig;
@@ -35,6 +36,17 @@ public class RedisSlidingWindowRateLimiter<K> implements RateLimiter<K> {
                                          StatefulRedisConnection<String, String> connection) {
         this(config, connection, "fortress4j:sw:", String::valueOf);
     }
+
+    public static <K> RedisSlidingWindowRateLimiter<K> withClock(
+            SlidingWindowConfig config,
+            StatefulRedisConnection<String, String> connection,
+            String keyPrefix,
+            Clock clock) {
+        Objects.requireNonNull(clock, "clock cannot be null");
+        return new RedisSlidingWindowRateLimiter<>(
+                config, connection, keyPrefix, String::valueOf, clock, clock::millis);
+    }
+
 
     public RedisSlidingWindowRateLimiter(SlidingWindowConfig config,
                                          StatefulRedisConnection<String, String> connection,
