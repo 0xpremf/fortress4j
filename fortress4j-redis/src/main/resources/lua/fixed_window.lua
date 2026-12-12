@@ -10,6 +10,7 @@ local window   = tonumber(ARGV[2])
 local ttl      = tonumber(ARGV[3])
 local override = tonumber(ARGV[4])
 
+if ttl < window then ttl = window end        -- (1) a short TTL would silently reset a live window
 -- 1. What time is it? Use the server's clock so all app instances agree
 local now
 if override ~= nil and override >= 0 then

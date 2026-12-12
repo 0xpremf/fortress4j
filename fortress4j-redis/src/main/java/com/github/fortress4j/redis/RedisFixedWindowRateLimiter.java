@@ -1,8 +1,9 @@
 package com.github.fortress4j.redis;
 
+import com.github.fortress4j.algorithm.fixedwindow.FixedWindowRateLimiter;
+import com.github.fortress4j.config.FixedWindowConfig;
 import com.github.fortress4j.models.RateLimitResult;
 import com.github.fortress4j.models.RateLimiter;
-import com.github.fortress4j.config.FixedWindowConfig;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
 
@@ -30,6 +31,17 @@ public class RedisFixedWindowRateLimiter<K> implements RateLimiter<K> {
     public RedisFixedWindowRateLimiter(FixedWindowConfig config,
                                        StatefulRedisConnection<String, String> connection) {
         this(config, connection, "fortress4j:fw:", String::valueOf);
+    }
+
+    /** For tests: ALL time comes from clock, the Redis server clock is ignored. */
+    public static <K> RedisFixedWindowRateLimiter<K> withClock(
+            FixedWindowConfig config,
+            StatefulRedisConnection<String, String> connection,
+            String keyPrefix,
+            Clock clock) {
+        Objects.requireNonNull(clock, "clock cannot be null");
+        return new RedisFixedWindowRateLimiter<>(
+                config, connection, keyPrefix, String::valueOf, clock, clock::millis);
     }
 
     public RedisFixedWindowRateLimiter(FixedWindowConfig config,

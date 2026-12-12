@@ -76,6 +76,7 @@ public abstract class AbstractRateLimiterContract {
                 time.advance(Duration.ofMillis(denied.retryAfter()));
                 assertTrue(limiter.tryAcquire(key).allowed(),
                         "retryAfter must be an honest estimate");
+
         }
 
         @Test
