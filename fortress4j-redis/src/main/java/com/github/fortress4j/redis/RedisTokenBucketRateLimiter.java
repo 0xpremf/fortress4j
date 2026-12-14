@@ -41,6 +41,16 @@ public class RedisTokenBucketRateLimiter<K> implements RateLimiter<K> {
         this(config, connection, keyPrefix, keyMapper, Clock.systemUTC(), () -> -1L);
     }
 
+    public static <K> RedisTokenBucketRateLimiter<K> withClock(
+            TokenBucketConfig config,
+            StatefulRedisConnection<String, String> connection,
+            String keyPrefix,
+            Clock clock) {
+        return new RedisTokenBucketRateLimiter<>(
+                config, connection, keyPrefix, String::valueOf, clock,
+                clock::millis);
+    }
+
     // Package-private: tests inject a fake time source (the Lua script accepts it).
     RedisTokenBucketRateLimiter(TokenBucketConfig config,
                                 StatefulRedisConnection<String, String> connection,
@@ -57,6 +67,23 @@ public class RedisTokenBucketRateLimiter<K> implements RateLimiter<K> {
 
         long bucketSize = config.bucketSize();
         long refillAmount = config.refillAmount();
+        long intervalMs = getIntervalMs(config, bucketSize, refillAmount);
+
+        // The script sets the key's TTL to (time until full) + 2 intervals. Reject configs where
+        // that would exceed what we allow, instead of failing later with a Redis error.
+        long intervalsToFill = bucketSize / refillAmount + (bucketSize % refillAmount == 0 ? 0 : 1);
+        if (intervalMs > MAX_TTL_MS / (intervalsToFill + 2)) {
+            throw new IllegalArgumentException(
+                    "Time to refill the bucket is too long for Redis (limit: 365 days)");
+        }
+
+        this.bucketSizeArg = String.valueOf(bucketSize);
+        // A refill larger than the bucket still just fills it, so capping keeps Lua arithmetic exact.
+        this.refillAmountArg = String.valueOf(Math.min(refillAmount, bucketSize));
+        this.intervalMsArg = String.valueOf(intervalMs);
+    }
+
+    private static long getIntervalMs(TokenBucketConfig config, long bucketSize, long refillAmount) {
         long intervalNanos = config.refillIntervalNanos();
 
         if (bucketSize <= 0 || refillAmount <= 0 || intervalNanos <= 0) {
@@ -71,19 +98,7 @@ public class RedisTokenBucketRateLimiter<K> implements RateLimiter<K> {
                     "Redis limiter needs a refill interval in whole milliseconds");
         }
         long intervalMs = intervalNanos / NANOS_PER_MILLI;
-
-        // The script sets the key's TTL to (time until full) + 2 intervals. Reject configs where
-        // that would exceed what we allow, instead of failing later with a Redis error.
-        long intervalsToFill = bucketSize / refillAmount + (bucketSize % refillAmount == 0 ? 0 : 1);
-        if (intervalMs > MAX_TTL_MS / (intervalsToFill + 2)) {
-            throw new IllegalArgumentException(
-                    "Time to refill the bucket is too long for Redis (limit: 365 days)");
-        }
-
-        this.bucketSizeArg = String.valueOf(bucketSize);
-        // A refill larger than the bucket still just fills it, so capping keeps Lua arithmetic exact.
-        this.refillAmountArg = String.valueOf(Math.min(refillAmount, bucketSize));
-        this.intervalMsArg = String.valueOf(intervalMs);
+        return intervalMs;
     }
 
     @Override
