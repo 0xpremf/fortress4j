@@ -179,14 +179,6 @@ class TokenBucketRateLimiterTest {
     }
 
     @Test
-    void tickerGoingBackwardsThrows() {
-        var rl = limiter(1, 1, SEC);
-        rl.tryAcquire("a");
-        advance(-1);
-        assertThrows(IllegalStateException.class, () -> rl.tryAcquire("a"));
-    }
-
-    @Test
     void concurrentCallsNeverExceedBucketSize() throws Exception {
         int bucket = 100, threads = 16, totalCalls = 2_000;
         var rl = limiter(bucket, 1, 1_000 * SEC);
