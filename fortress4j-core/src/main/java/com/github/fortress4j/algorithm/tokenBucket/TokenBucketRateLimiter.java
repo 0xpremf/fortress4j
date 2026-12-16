@@ -23,6 +23,14 @@ public class TokenBucketRateLimiter<K> implements RateLimiter<K> {
 
     public TokenBucketRateLimiter(
             TokenBucketConfig config,
+            InMemoryStorage<K,TokenBucketState> storage
+    ){
+        this(config,storage,Clock.systemUTC(),()->1L);
+    }
+
+
+    public TokenBucketRateLimiter(
+            TokenBucketConfig config,
             InMemoryStorage<K, TokenBucketState> storage,
             LongSupplier ticker
     ) {
