@@ -4,9 +4,8 @@ target/
 !src/test/**/target/
 .kotlin
 errors.md
+redisimplemetation.md
 personal-notes.md
-overview.md
-
 
 ### IntelliJ IDEA ###
 .idea/modules.xml

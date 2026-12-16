@@ -27,6 +27,8 @@ class RedisTokenBucketRateLimiterTest {
 
     private static final long START_MS = 1_200_000L;
     private static final long SEC = 1_000L;
+    private static final long INTERVAL_MS = 1_000L;
+    private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
 
     @Container
     static final RedisContainer REDIS = new RedisContainer("redis:8.8.4-alpine");
