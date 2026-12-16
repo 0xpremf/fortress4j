@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 public class FixedWindowState {
-    private int requestCount;
+    private long requestCount;
     private Instant windowEnd;
 
     public FixedWindowState(Duration windowDuration, Instant now) {
@@ -12,7 +12,7 @@ public class FixedWindowState {
         this.windowEnd = now.plus(windowDuration);
     }
 
-    public int getRequestCount() {
+    public long getRequestCount() {
         return requestCount;
     }
 

@@ -1,9 +1,10 @@
 package com.github.fortress4j.config;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
 
-public record FixedWindowConfig(int limit, Duration windowSize) implements RateLimiterConfig {
+public record FixedWindowConfig(long limit, Duration windowSize) implements RateLimiterConfig {
 
     public FixedWindowConfig {
         Objects.requireNonNull(windowSize, "window must not be null");
@@ -20,4 +21,5 @@ public record FixedWindowConfig(int limit, Duration windowSize) implements RateL
     public FixedWindowConfig(int limit, long windowSizeMillis) {
         this(limit, Duration.ofMillis(windowSizeMillis));
     }
+
 }
